@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game - yu-ki =:)</title>
+    <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+    <!-- Background Elements -->
+    <div class="bg-grid"></div>
+    <div class="scanlines"></div>
+
+    <!-- Navigation -->
+    <header>
+        <div class="logo">
+            <a href="../home/">
+                <img src="../assets/img/running.gif" alt="yu-ki =:)" class="logo-img">
+            </a>
+        </div>
+        <nav class="nav-menu">
+            <ul>
+                <li><a href="../home/">Home</a></li>
+                <li><a href="../events/">Events</a></li>
+                <li><a href="../game/" class="active">Game</a></li>
+            </ul>
+        </nav>
+        <button id="theme-toggle" aria-label="Toggle Dark/Light Mode">☀</button>
+        <button class="hamburger" aria-label="Toggle Menu">
+            <span></span>
+            <span></span>
+            <span></span>
+        </button>
+    </header>
+
+    <!-- Game Section -->
+    <section id="game" style="padding-top: 120px;">
+        <div class="container">
+            <h1 class="section-title" data-typing="Game"></h1>
+            <div class="works-grid">
+
+                <!-- Game Card: Slot -->
+                <article class="work-card">
+                    <div class="work-thumb-container">
+                        <img src="../assets/img/slot_top.png" alt="びっつのまくら投げスロット" class="work-thumb-img">
+                    </div>
+                    <h3 class="work-title">びっつのまくら投げスロット</h3>
+                    <p class="work-desc">
+                        びっつと枕投げ！同じ色を3つそろえてね🐰
+                    </p>
+                    <a href="slot/" class="work-link">Play &rarr;</a>
+                </article>
+
+                <!-- Add more games here -->
+
+            </div>
+        </div>
+    </section>
+
+    <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"></script>
+    <script src="../assets/js/main.js"></script>
+</body>
+</html>

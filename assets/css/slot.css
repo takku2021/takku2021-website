@@ -1,0 +1,538 @@
+/* びっつのまくら投げスロット：レトロゲーム機風 */
+
+:root {
+  --dot: 4px; /* ドット1つ分の大きさ */
+  --machine-bg: #15151d;
+  --window-bg: #0a0a0c;
+  --frame: #e0e0e0;
+  --on-accent: #0a0a0c; /* アクセント色の上にのせる文字色 */
+}
+
+body.light-mode {
+  --machine-bg: #fffaf2;
+  --window-bg: #ffffff;
+  --frame: #333333;
+  --on-accent: #2a1600;
+}
+
+/* 走査線（z-index: 1000）を動画に重ねない。メニューはさらにその上に置く */
+header {
+  z-index: 1002;
+}
+
+#game {
+  padding: 120px 0 3rem;
+}
+
+#game .section-title {
+  margin-bottom: 1rem;
+  min-height: 3.7rem; /* タイピング中に下がガタつかないように */
+}
+
+.slot-lead {
+  margin-bottom: 1.5rem;
+}
+
+/* ===== 本体 ===== */
+.slot-machine {
+  position: relative;
+  z-index: 1001;
+  max-width: 720px;
+  margin: var(--dot) auto;
+  padding: 20px;
+  background: var(--machine-bg);
+  color: var(--text-color);
+  font-family: 'DotGothic16', var(--font-code);
+  text-align: center;
+  /* 上下左右に影を置くと、角が1ドット欠けた枠になる */
+  box-shadow:
+    0 calc(var(--dot) * -1) 0 0 var(--frame),
+    0 var(--dot) 0 0 var(--frame),
+    calc(var(--dot) * -1) 0 0 0 var(--frame),
+    var(--dot) 0 0 0 var(--frame);
+}
+
+.slot-machine [hidden] {
+  display: none;
+}
+
+#reels {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+}
+
+/* リールの「窓」。はみ出した動画は隠す */
+.window {
+  position: relative;
+  width: min(25vw, 19vh, 200px);
+  aspect-ratio: var(--ratio, 9 / 16);
+  overflow: hidden;
+  border: var(--dot) solid var(--frame);
+  background: var(--window-bg);
+}
+
+.window.spinning {
+  border-color: var(--accent-color);
+}
+
+/* 動画1本分のコマ。位置はJSで動かす */
+.cell {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48px;
+  background: var(--window-bg);
+}
+
+.cell video,
+.cell canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cell video {
+  opacity: 0;
+}
+
+/* 回転中だけ、粗く写した絵をぼかさず拡大してドット絵風に見せる */
+.window.spinning canvas {
+  image-rendering: pixelated;
+}
+
+.cell.hidden {
+  display: none;
+}
+
+/* ===== ボタン ===== */
+.slot-machine button {
+  padding: 8px 12px;
+  border: var(--dot) solid var(--frame);
+  border-radius: 0;
+  background: var(--machine-bg);
+  color: var(--text-color);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 var(--dot) 0 0 var(--frame);
+}
+
+.slot-machine button:active:not(:disabled) {
+  transform: translateY(var(--dot));
+  box-shadow: none;
+}
+
+.slot-machine button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.slot-machine button:focus-visible {
+  outline: var(--dot) solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+#reels button {
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 0;
+}
+
+#reels button:not(:disabled) {
+  border-color: var(--accent-color);
+}
+
+.slot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin: 20px 0;
+}
+
+#start {
+  background: var(--accent-color);
+  color: var(--on-accent);
+}
+
+#start::before {
+  content: '▶ ';
+}
+
+#start:not(:disabled)::before {
+  animation: dot-blink 1s step-end infinite;
+}
+
+/* ===== 会話ウィンドウ ===== */
+.talk {
+  min-height: 116px; /* いちばん長いセリフの分を空けておく */
+  padding: 8px 14px;
+  border: var(--dot) solid var(--frame);
+  background: var(--window-bg);
+  text-align: left;
+  white-space: pre-line;
+  line-height: 1.7;
+}
+
+.talk.done::after {
+  content: ' ▼';
+  color: var(--accent-color);
+  animation: dot-blink 1s step-end infinite;
+}
+
+/* 読み上げ用。画面には出さない */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ===== 公開前 ===== */
+.slot-machine.closed {
+  padding: 72px 20px;
+}
+
+.closed #reels,
+.closed .slot-actions {
+  display: none;
+}
+
+.closed .talk {
+  min-height: 0;
+  border: 0;
+  background: none;
+  font-size: clamp(1.4rem, 6vw, 2.2rem);
+  text-align: center;
+  animation: dot-blink 1.6s step-end infinite;
+}
+
+.closed .talk::after {
+  content: none;
+}
+
+/* ===== 3つ揃い ===== */
+.slot-machine.win {
+  animation: win-frame 0.8s step-end 3;
+}
+
+.star {
+  position: absolute;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  background: var(--accent-color);
+  pointer-events: none;
+  /* ドットの星（5×5マス） */
+  clip-path: polygon(
+    40% 0, 60% 0, 60% 20%, 80% 20%, 80% 40%, 100% 40%, 100% 60%, 80% 60%,
+    80% 80%, 60% 80%, 60% 100%, 40% 100%, 40% 80%, 20% 80%, 20% 60%, 0 60%,
+    0 40%, 20% 40%, 20% 20%, 40% 20%
+  );
+  animation: star-fly 1.6s steps(10) forwards;
+}
+
+@keyframes dot-blink {
+  50% { opacity: 0; }
+}
+
+@keyframes win-frame {
+  0% {
+    box-shadow:
+      0 calc(var(--dot) * -1) 0 0 var(--accent-color),
+      0 var(--dot) 0 0 var(--accent-color),
+      calc(var(--dot) * -1) 0 0 0 var(--accent-color),
+      var(--dot) 0 0 0 var(--accent-color);
+  }
+  50% {
+    box-shadow:
+      0 calc(var(--dot) * -1) 0 0 var(--frame),
+      0 var(--dot) 0 0 var(--frame),
+      calc(var(--dot) * -1) 0 0 0 var(--frame),
+      var(--dot) 0 0 0 var(--frame);
+  }
+}
+
+@keyframes star-fly {
+  70% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)); opacity: 0; }
+}
+
+.slot-back {
+  margin-top: 1.5rem;
+}
+
+@media (max-width: 768px) {
+  #game {
+    padding-top: 112px;
+  }
+
+  #game .container {
+    padding: 0 1rem;
+  }
+
+  #game .section-title {
+    font-size: 1.35rem;
+    margin-bottom: 0.5rem;
+    min-height: 2.7rem;
+  }
+
+  .slot-lead {
+    margin-bottom: 1rem;
+    font-size: 0.9rem;
+  }
+
+  .slot-machine {
+    padding: 14px 10px;
+  }
+
+  #reels {
+    gap: 10px;
+  }
+
+  .slot-actions {
+    margin: 14px 0;
+  }
+
+  .talk {
+    min-height: 152px;
+    font-size: 15px;
+  }
+}
+
+/* ===== おみくじの巻物 =====
+   0秒：「結果」 → 1.3秒：巻物が開きはじめる → 3.3秒：とじるボタン */
+.makimono {
+  --ink: #2b3040;
+  --paper: #fbf8ef;
+  --open-delay: 1.3s;
+  --open-time: 2s;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  background: rgba(10, 10, 12, 0.8);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.makimono[open] {
+  display: flex;
+}
+
+.makimono::backdrop {
+  background: none;
+}
+
+.makimono-title {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-family: 'DotGothic16', var(--font-code);
+  font-size: clamp(4rem, 20vw, 7rem);
+  letter-spacing: 0.1em;
+  text-indent: 0.1em;
+  pointer-events: none;
+  opacity: 0;
+  animation: title-pop var(--open-delay) steps(8);
+}
+
+.makimono-inner {
+  margin: auto;
+  padding: 12px 0;
+  text-align: center;
+  font-size: clamp(12px, 1.75vh, 18px); /* 巻物全体の大きさはここで決まる */
+}
+
+.makimono-scroll {
+  position: relative;
+  width: 17em;
+  margin: 0 auto;
+  color: var(--ink);
+  font-family: 'DotGothic16', var(--font-code);
+  line-height: 1.7;
+  animation: appear 0.2s var(--open-delay) steps(2) backwards;
+}
+
+.rod {
+  position: relative;
+  z-index: 1;
+  height: 12px;
+  margin: 0 -10px;
+  background: linear-gradient(#a8703f, #6d4322);
+  box-shadow: inset 8px 0 0 #2b3040, inset -8px 0 0 #2b3040;
+}
+
+.paper {
+  padding: 1em;
+  background: var(--paper);
+  animation: paper-open var(--open-time) var(--open-delay) ease-in-out backwards;
+}
+
+.roller {
+  position: absolute;
+  inset: 12px 0; /* 上下の軸の分を除くと、紙と同じ高さになる */
+  pointer-events: none;
+  animation: roller-down var(--open-time) var(--open-delay) ease-in-out backwards;
+}
+
+.roller .rod {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+}
+
+.makimono-scroll {
+  padding-bottom: 12px; /* 下の軸の分 */
+}
+
+.paper-diamonds {
+  font-size: 0.8em;
+  line-height: 1;
+  margin-bottom: 0.8em;
+}
+
+.paper-label,
+.paper-frame {
+  /* スロット台と同じ、角が欠けた枠 */
+  margin: 2px;
+  box-shadow:
+    0 -2px 0 0 var(--ink),
+    0 2px 0 0 var(--ink),
+    -2px 0 0 0 var(--ink),
+    2px 0 0 0 var(--ink),
+    inset 0 0 0 3px var(--paper),
+    inset 0 0 0 4px var(--ink);
+}
+
+.paper-label {
+  padding: 0.25em 0;
+  font-size: 1.3em;
+  letter-spacing: 0.4em;
+  text-indent: 0.4em;
+}
+
+.paper-frame {
+  position: relative;
+  margin-top: 0.9em;
+  padding: 0.8em 0.9em 1em;
+}
+
+.paper-number {
+  letter-spacing: 0.2em;
+}
+
+.paper-name {
+  margin: 0.15em 0 0.35em;
+  font-size: 2.8em;
+  line-height: 1.2;
+}
+
+.paper-message,
+.paper-items {
+  height: 12.5em;
+  margin: 0 auto;
+  text-align: left;
+  writing-mode: vertical-rl;
+}
+
+.paper-message {
+  white-space: pre-line;
+}
+
+.paper-items {
+  height: 8.2em; /* 8文字分 */
+  margin-right: 0; /* 右から並べ、下の段は左にびっつの場所を空ける */
+  line-height: 1.45;
+  list-style: none;
+}
+
+.paper-items + .paper-items {
+  margin-top: 0.8em;
+}
+
+.paper-items li + li {
+  margin-right: 0.3em;
+}
+
+.item-name {
+  display: block;
+  color: #b4532a;
+}
+
+.tate-chu-yoko {
+  text-combine-upright: all;
+}
+
+.paper-frame hr {
+  margin: 0.7em 0;
+  border: 0;
+  border-top: 1px solid var(--ink);
+}
+
+.paper-biitsz {
+  position: absolute;
+  left: 0.8em;
+  bottom: 0.8em;
+  width: 3em;
+}
+
+#makimono-close {
+  margin-top: 14px;
+  padding: 6px 24px;
+  border: var(--dot) solid #fff;
+  background: #15151d;
+  color: #fff;
+  font: 16px 'DotGothic16', var(--font-code);
+  cursor: pointer;
+  touch-action: manipulation;
+  animation: appear 0.2s calc(var(--open-delay) + var(--open-time)) steps(2) backwards;
+}
+
+#makimono-close:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 3px;
+}
+
+@keyframes title-pop {
+  0% { opacity: 0; transform: scale(1.6); }
+  25%, 85% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+@keyframes appear {
+  from { opacity: 0; visibility: hidden; }
+}
+
+@keyframes paper-open {
+  from { clip-path: inset(0 0 100%); }
+  to { clip-path: inset(0); }
+}
+
+@keyframes roller-down {
+  from { transform: translateY(-100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .makimono *,
+  .slot-machine,
+  .slot-machine *,
+  .slot-machine *::before,
+  .slot-machine *::after {
+    animation: none !important;
+  }
+}
