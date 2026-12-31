@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>びっつのまくら投げスロット</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap"
+    />
+    <link rel="stylesheet" href="../../assets/css/style.css" />
+    <link rel="stylesheet" href="../../assets/css/slot.css" />
+  </head>
+  <body>
+    <!-- Background Elements -->
+    <div class="bg-grid"></div>
+    <div class="scanlines"></div>
+
+    <!-- Navigation -->
+    <header>
+      <div class="logo">
+        <a href="../../home/">
+          <img
+            src="../../assets/img/running.gif"
+            alt="yu-ki =:)"
+            class="logo-img"
+          />
+        </a>
+      </div>
+      <nav class="nav-menu">
+        <ul>
+          <li><a href="../../home/">Home</a></li>
+          <li><a href="../../events/">Events</a></li>
+          <li><a href="../../game/" class="active">Game</a></li>
+        </ul>
+      </nav>
+      <button id="theme-toggle" aria-label="Toggle Dark/Light Mode">☀</button>
+      <button class="hamburger" aria-label="Toggle Menu">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </header>
+
+    <section id="game">
+      <div class="container">
+        <h1 class="section-title" data-typing="びっつのまくら投げスロット"></h1>
+        <p class="slot-lead">
+          びっつくんによる枕投げ！同じ色を3つそろえてみよう🐰
+        </p>
+
+        <div class="slot-machine" id="machine">
+          <div id="reels"></div>
+          <div class="slot-actions">
+            <button id="start">スタート</button>
+            <button id="omikuji" hidden>おみくじを引く</button>
+          </div>
+          <!-- 見える文字は1文字ずつ出し、読み上げには全文を一度に渡す -->
+          <p id="talk" class="talk" aria-hidden="true"></p>
+          <p id="result" class="sr-only" aria-live="polite"></p>
+        </div>
+
+        <p class="slot-back"><a href="../">&larr; Game 一覧に戻る</a></p>
+      </div>
+    </section>
+
+    <!-- おみくじの巻物 -->
+    <dialog id="makimono" class="makimono" aria-label="おみくじの結果">
+      <p class="makimono-title" aria-hidden="true">結果</p>
+      <div class="makimono-inner">
+        <div class="makimono-scroll">
+          <div class="rod"></div>
+          <div class="paper">
+            <p class="paper-diamonds" aria-hidden="true">◆◆◆◆◆</p>
+            <p class="paper-label">おみくじ</p>
+            <div class="paper-frame">
+              <p id="paper-number" class="paper-number"></p>
+              <p id="paper-name" class="paper-name"></p>
+              <p id="paper-message" class="paper-message"></p>
+              <hr />
+              <ul id="paper-upper" class="paper-items"></ul>
+              <ul id="paper-lower" class="paper-items"></ul>
+              <img src="../../assets/img/biitsz.png" alt="" class="paper-biitsz" />
+            </div>
+          </div>
+          <!-- 紙と同じ高さの箱ごと動かし、下の軸を紙の端に合わせる -->
+          <div class="roller"><div class="rod"></div></div>
+        </div>
+        <button id="makimono-close">とじる</button>
+      </div>
+    </dialog>
+
+    <script>
+      // ===== 設定（ここだけ書き換えればOK） =====
+      const VIDEOS = [
+        "videos/1.MOV",
+        "videos/2.MOV",
+        "videos/3.MOV",
+        "videos/4.MOV",
+      ];
+
+      const COLORS = ["黄", "ピンク", "青", "白"]; // 結果に出す名前（動画1〜4の順）
+      const RESULT_DELAY = 1800; // 投げ始めてから結果を出すまでの時間（ミリ秒）
+      const REEL_COUNT = 3; // リールの数
+      const WEIGHTS = [28, 28, 28, 16]; // 色の出やすさ（%）。黄・ピンク・青・白の順で、合計100にする
+      const SPEED = 8; // 回る速さ（1秒に流れるコマ数）。小さいほど目押ししやすい
+
+      const DOT_WIDTH = 45; // 回転中のドットの細かさ（横のドット数）。小さいほど粗い
+      const TALK_SPEED = 35; // セリフを1文字出す間隔（ミリ秒）
+
+      // ===== おみくじの設定 =====
+      // 期間は「月*100+日」で書く（101 = 1月1日、107 = 1月7日）。毎年この期間だけ出る
+      const OMIKUJI_FROM = 101;
+      const OMIKUJI_TO = 107;
+
+      // 止まった絵柄と運勢の対応（左から 黄・ピンク・青・白 の順）
+      const TRIPLE = [
+        "⚡⚡ビビビッと超大吉！！⚡⚡",
+        "⚡ビビッと大吉！⚡",
+        "⚡ビビッと大吉！⚡",
+        "あれれ、凶だ…！",
+      ]; // 3つ揃い
+      const PAIR = ["吉だよ！", "中吉です！", "小吉だよ！", "末吉です！"]; // 2つ揃い
+      const MIXED = "半吉だよ！"; // バラバラ（白なし）
+      const MIXED_WHITE = "末小吉です！"; // バラバラ（白あり）
+      const WHITE = 3; // 白の番号（0から数えて3）
+
+      // 運勢ごとのびっつのセリフ
+      const MESSAGES = {
+        "⚡⚡ビビビッと超大吉！！⚡⚡":
+          "すごい、ぼくもはじめて見たかも！ \n今年はなんでもうまくいっちゃう予感がする！！",
+        "⚡ビビッと大吉！⚡":
+          "やりたいことがどんどん叶う年になりそう！ \n思いきって挑戦してみてね🐰✨",
+        "吉だよ！":
+          "うれしい出会いや楽しいことがたくさん待ってるみたい。 \n気になる場所には、どんどん出かけてみてね🐰",
+        "中吉です！":
+          "あせらず自分のペースで進むと、いいことがありそう。 \nぼくと一緒にのんびりいこうねー🍀",
+        "小吉だよ！":
+          "小さな「うれしい」がたくさん見つかる年になりそう。 \n毎日ちょっとずつ集めていこうね✨",
+        "半吉だよ！":
+          "ただいま運気を読み込み中…50%！ \n残りの半分もちゃんと届くみたいだから、あわてずリラックスしてね🛜",
+        "末吉です！":
+          "常にアンテナを張ってると、いいことをキャッチできるかも！ \nおもしろいものを見つけたら、ぼくにも教えてね📡",
+        "末小吉です！":
+          "小さなラッキーが、思わぬところにかくれてるみたい。 \nいつもとちがう道を歩いてみると、見つかるかも🔍",
+        "あれれ、凶だ…！":
+          "もしかしてバグが発生しちゃったかな？😖 \nでも大丈夫！ぼくがついてるから落ち着いて過ごすといいかも🛜✨",
+      };
+
+      // 巻物に書く内容。items は ITEM_NAMES の順（1つ8文字まで）
+      const ITEM_NAMES = [
+        "願望", "待人", "健康", "学問", // 上の段（右から）
+        "旅行", "恋愛", "失うもの", // 下の段（右から）
+      ];
+      const UPPER_COUNT = 4; // 上の段に並べる数
+      const PAPERS = {
+        "⚡⚡ビビビッと超大吉！！⚡⚡": {
+          number: "第一番",
+          name: "超大吉",
+          items: [
+            "なんでも叶う",
+            "もうすぐ来るよ",
+            "元気いっぱい",
+            "ひらめき最高潮",
+            "どこへでも行こう",
+            "すてきな予感",
+            "なにもないよ",
+          ],
+        },
+        "⚡ビビッと大吉！⚡": {
+          number: "第二番",
+          name: "大吉",
+          items: [
+            "どんどん叶う",
+            "うれしい知らせ",
+            "絶好調だよ",
+            "ぐんぐん伸びる",
+            "遠出が大吉",
+            "笑顔がカギ",
+            "すぐ見つかる",
+          ],
+        },
+        "吉だよ！": {
+          number: "第三番",
+          name: "吉",
+          items: [
+            "動けば叶う",
+            "出かけた先に",
+            "お出かけが吉",
+            "楽しむと伸びる",
+            "近場も楽しい",
+            "新しい出会い",
+            "足元にあるよ",
+          ],
+        },
+        "中吉です！": {
+          number: "第四番",
+          name: "中吉",
+          items: [
+            "あせらず叶う",
+            "そのうち来るよ",
+            "のんびりが一番",
+            "こつこつが近道",
+            "ゆったり旅が吉",
+            "ゆっくり深まる",
+            "あとで出てくる",
+          ],
+        },
+        "小吉だよ！": {
+          number: "第五番",
+          name: "小吉",
+          items: [
+            "少しずつ叶う",
+            "ひょっこり来る",
+            "早寝早起きが吉",
+            "毎日すこしずつ",
+            "日帰りがおすすめ",
+            "小さな気づかい",
+            "かばんの中かも",
+          ],
+        },
+        "半吉だよ！": {
+          number: "第六番",
+          name: "半吉",
+          items: [
+            "読み込み中…",
+            "ただいま接続中",
+            "しっかり充電を",
+            "復習が効くよ",
+            "計画を立てよう",
+            "返事はゆっくり",
+            "半分見つかる",
+          ],
+        },
+        "末吉です！": {
+          number: "第七番",
+          name: "末吉",
+          items: [
+            "あとから叶う",
+            "連絡してみて",
+            "深呼吸してね",
+            "好奇心がカギ",
+            "下調べが大事",
+            "話を聞くと吉",
+            "人に聞くと吉",
+          ],
+        },
+        "末小吉です！": {
+          number: "第八番",
+          name: "末小吉",
+          items: [
+            "思わぬ形で叶う",
+            "いつもと違う道",
+            "散歩がおすすめ",
+            "寄り道が役立つ",
+            "寄り道に発見",
+            "意外なご縁",
+            "意外な場所に",
+          ],
+        },
+        "あれれ、凶だ…！": {
+          number: "第九番",
+          name: "凶",
+          items: [
+            "再起動で叶う",
+            "のんびり待とう",
+            "無理はしないで",
+            "見直しが大事",
+            "余裕をもって",
+            "まずは深呼吸",
+            "忘れ物に注意",
+          ],
+        },
+      };
+
+      const reelsEl = document.getElementById("reels");
+      const startBtn = document.getElementById("start");
+      const omikujiBtn = document.getElementById("omikuji");
+      const resultEl = document.getElementById("result");
+      const talkEl = document.getElementById("talk");
+      const machineEl = document.getElementById("machine");
+      const reduceMotion = matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+
+      // ===== セリフを1文字ずつ出す =====
+      let talkTimer;
+      function say(text) {
+        clearInterval(talkTimer);
+        resultEl.textContent = text;
+        const chars = Array.from(text);
+        let shown = reduceMotion ? chars.length : 0;
+        const show = () => {
+          talkEl.textContent = chars.slice(0, shown).join("");
+          talkEl.classList.toggle("done", shown >= chars.length);
+          if (shown++ >= chars.length) clearInterval(talkTimer);
+        };
+        talkTimer = setInterval(show, TALK_SPEED);
+        show();
+      }
+
+      // ===== おみくじの巻物を開く（動きは slot.css） =====
+      const makimonoEl = document.getElementById("makimono");
+      function openMakimono(fortune, onClose) {
+        const paper = PAPERS[fortune];
+        document.getElementById("paper-number").textContent = paper.number;
+        document.getElementById("paper-name").textContent = paper.name;
+
+        // 「50%」のような数字は、縦書きの中で横に並べる
+        const messageEl = document.getElementById("paper-message");
+        messageEl.replaceChildren(
+          ...MESSAGES[fortune].split(/(\d+%?)/).map((part) => {
+            if (!/^\d/.test(part)) return part;
+            const span = document.createElement("span");
+            span.className = "tate-chu-yoko";
+            span.textContent = part;
+            return span;
+          }),
+        );
+
+        const items = paper.items.map((text, i) => {
+          const li = document.createElement("li");
+          const nameEl = document.createElement("span");
+          nameEl.className = "item-name";
+          nameEl.textContent = ITEM_NAMES[i];
+          li.append(nameEl, text);
+          return li;
+        });
+        document
+          .getElementById("paper-upper")
+          .replaceChildren(...items.slice(0, UPPER_COUNT));
+        document
+          .getElementById("paper-lower")
+          .replaceChildren(...items.slice(UPPER_COUNT));
+        makimonoEl.onclose = onClose;
+        makimonoEl.showModal();
+        makimonoEl.scrollTop = 0;
+      }
+      document.getElementById("makimono-close").onclick = () =>
+        makimonoEl.close();
+
+      // ===== 3つ揃ったときの演出 =====
+      function celebrate() {
+        if (reduceMotion) return;
+        machineEl.classList.add("win");
+        setTimeout(() => machineEl.classList.remove("win"), 2400);
+        for (let i = 0; i < 14; i++) {
+          const star = document.createElement("span");
+          star.className = "star";
+          star.style.left = `${10 + Math.random() * 80}%`;
+          star.style.top = `${10 + Math.random() * 50}%`;
+          star.style.setProperty("--dx", `${Math.random() * 160 - 80}px`);
+          star.style.setProperty("--dy", `${Math.random() * -120 - 20}px`);
+          star.onanimationend = () => star.remove();
+          machineEl.append(star);
+        }
+      }
+
+      // ===== リールを作る =====
+      function createReel() {
+        const box = document.createElement("div");
+        const windowEl = document.createElement("div");
+        windowEl.className = "window";
+
+        const cells = VIDEOS.map((src, i) => {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.textContent = i + 1; // 動画が無いときに見える仮の番号
+
+          const video = document.createElement("video");
+          video.muted = true; // 音ありだと自動再生が止められるため
+          video.onended = () => {
+            video.currentTime = 0;
+          }; // 投げ終わったら、枕を構えた姿に戻す
+          video.playsInline = true;
+          video.preload = "auto";
+          video.onloadedmetadata = () => {
+            // 窓の縦横比を、1本目の動画に合わせる
+            if (i === 0)
+              reelsEl.style.setProperty(
+                "--ratio",
+                `${video.videoWidth} / ${video.videoHeight}`,
+              );
+          };
+          video.onerror = () => video.remove(); // 読み込めなければ番号を見せる
+          video.src = src + "#t=0.001"; // iPhoneでも最初のフレームを表示させるため
+
+          // 動画は裏で再生し、表にはキャンバスに写した絵だけを見せる
+          const canvas = document.createElement("canvas");
+          const copyFrame = () => {
+            if (video.readyState < 2) return; // まだ写せる絵がない
+            // 回転中は小さく写して、ドット絵風に見せる
+            const width = windowEl.classList.contains("spinning")
+              ? DOT_WIDTH
+              : 540;
+            if (canvas.width !== width) {
+              canvas.width = width;
+              canvas.height = Math.round(
+                (width * video.videoHeight) / video.videoWidth,
+              );
+            }
+            canvas
+              .getContext("2d")
+              .drawImage(video, 0, 0, canvas.width, canvas.height);
+          };
+          const follow = () => {
+            copyFrame();
+            if (!video.paused) requestAnimationFrame(follow); // 再生中は写し続ける
+          };
+          video.onloadeddata = copyFrame;
+          video.onseeked = copyFrame;
+          video.onplay = follow;
+          cell.copyFrame = copyFrame;
+
+          cell.append(video, canvas);
+          windowEl.append(cell);
+          return cell;
+        });
+
+        const stopBtn = document.createElement("button");
+        stopBtn.textContent = "ストップ";
+        stopBtn.disabled = true;
+
+        box.append(windowEl, stopBtn);
+        reelsEl.append(box);
+
+        const reel = {
+          windowEl,
+          cells,
+          stopBtn,
+          position: 0,
+          spinning: false,
+          result: null,
+        };
+        stopBtn.onpointerdown = () => stopReel(reel); // 指を離すのを待たず、押した瞬間に止める
+        stopBtn.onclick = () => stopReel(reel); // キーボード操作用
+        draw(reel);
+        return reel;
+      }
+
+      // ===== 今の位置に合わせてコマを並べる =====
+      // position が 2 なら、3本目の動画が窓にぴったり収まる
+      function draw(reel) {
+        const n = VIDEOS.length;
+        reel.cells.forEach((cell, i) => {
+          let y = (reel.position - i + n) % n; // 窓から何コマ分ずれているか
+          if (y > 1) y -= n; // 下に抜けたコマは上へ戻す
+          cell.style.transform = `translateY(${y * 100}%)`;
+        });
+      }
+
+      // ===== おみくじ =====
+      function isOmikujiSeason() {
+        if (new URLSearchParams(location.search).has("omikuji")) return true; // 期間外の動作確認用
+        const now = new Date();
+        const today = (now.getMonth() + 1) * 100 + now.getDate();
+        return today >= OMIKUJI_FROM && today <= OMIKUJI_TO;
+      }
+
+      // 止まった絵柄の並びから運勢を決める
+      function judgeFortune(results) {
+        const count = (color) => results.filter((r) => r === color).length;
+        const same = results.find((r) => count(r) >= 2); // 2つ以上揃った色（なければ undefined）
+
+        if (same === undefined)
+          return results.includes(WHITE) ? MIXED_WHITE : MIXED;
+        return count(same) === 3 ? TRIPLE[same] : PAIR[same];
+      }
+
+      // ===== 回す =====
+      let lastTime = 0;
+      let omikujiMode = false; // おみくじ中かどうか
+
+      function spin(isOmikuji) {
+        omikujiMode = isOmikuji;
+        startBtn.disabled = omikujiBtn.disabled = true;
+        say("回転中…");
+        for (const reel of reels) {
+          reel.spinning = true;
+          reel.stopBtn.disabled = false;
+          reel.windowEl.classList.add("spinning");
+          reel.cells.forEach((cell) => {
+            cell.classList.remove("hidden");
+            showFirstFrame(cell);
+            cell.copyFrame();
+          });
+        }
+        lastTime = performance.now();
+        requestAnimationFrame(loop);
+      }
+
+      // 動画を止めて、最初のフレームに戻す
+      function showFirstFrame(cell) {
+        const video = cell.querySelector("video");
+        if (!video) return;
+        video.pause();
+        video.currentTime = 0;
+      }
+
+      function loop(now) {
+        const seconds = Math.max(0, now - lastTime) / 1000;
+        lastTime = now;
+        for (const reel of reels) {
+          if (!reel.spinning) continue;
+          const color = Math.round(reel.position) % VIDEOS.length; // 今、窓に見えている色
+          const speed = (SPEED * (100 / VIDEOS.length)) / WEIGHTS[color]; // 出にくい色ほど速く通り過ぎる
+          reel.position = (reel.position + speed * seconds) % VIDEOS.length;
+          draw(reel);
+        }
+        if (reels.some((reel) => reel.spinning)) requestAnimationFrame(loop);
+      }
+
+      // ===== ピタッと止める =====
+      function stopReel(reel) {
+        if (!reel.spinning) return;
+        reel.spinning = false;
+        reel.stopBtn.disabled = true;
+        reel.result = Math.round(reel.position) % VIDEOS.length; // 窓にいちばん大きく見えている動画
+        reel.position = reel.result; // その動画を窓にぴったり合わせる
+        draw(reel);
+        reel.cells.forEach((cell, i) =>
+          cell.classList.toggle("hidden", i !== reel.result),
+        ); // 裏に何も残さない
+        reel.windowEl.classList.remove("spinning");
+        reel.cells[reel.result].copyFrame(); // くっきりした絵に戻す
+
+        if (reels.every((r) => !r.spinning)) finish();
+      }
+
+      // ===== 全部止まったあと =====
+      function finish() {
+        say("えいっ！💨");
+        for (const reel of reels) {
+          reel.cells[reel.result]
+            .querySelector("video")
+            ?.play()
+            .catch(() => {}); // 3つ同時に投げる
+        }
+        setTimeout(showResult, RESULT_DELAY);
+      }
+
+      // 枕が目の前まで来たら、結果を出す
+      function showResult() {
+        const results = reels.map((r) => r.result);
+        const isTriple = new Set(results).size === 1;
+        if (omikujiMode) {
+          const fortune = judgeFortune(results);
+          openMakimono(fortune, () => {
+            say(`${fortune}\n${MESSAGES[fortune]}`);
+            if (isTriple && results[0] !== WHITE) celebrate(); // 凶のときは祝わない
+          });
+        } else {
+          say(slotMessage(results));
+          if (isTriple) celebrate();
+        }
+        startBtn.disabled = omikujiBtn.disabled = false;
+      }
+
+      // ふつうのスロットでのびっつの反応
+      function slotMessage(results) {
+        const kinds = new Set(results).size; // 何種類の色が出たか
+        if (kinds === 1)
+          return `${COLORS[results[0]]}まくら3連発！\nぜんぶキャッチできたかな？🐰✨`;
+        if (kinds === 2)
+          return "おしい！あと1つでそろってたよ😖\nもう一回やろう！";
+        return "色とりどりだね！\n次はどの色をねらう？👀";
+      }
+      //   const reels = Array.from({ length: REEL_COUNT }, createReel);
+      // ===== 公開日まで COMING SOON =====
+      const OPEN_AT = new Date("2027-01-01T00:00:00+09:00"); // 公開する日時（日本時間）
+      const isPreview = new URLSearchParams(location.search).has("omikuji");
+      const isOpen = isPreview || new Date() >= OPEN_AT;
+
+      const reels = Array.from({ length: isOpen ? REEL_COUNT : 0 }, createReel);
+
+      if (!isOpen) {
+        startBtn.hidden = true;
+        machineEl.classList.add("closed");
+        talkEl.textContent = resultEl.textContent =
+          "COMING SOON…\n1月1日公開！";
+        setInterval(() => {
+          if (new Date() >= OPEN_AT) location.reload(); // 公開時刻になったら自動で切り替える
+        }, 1000);
+      } else {
+        say("スタートを押してください");
+      }
+      // =====  =====
+      startBtn.onclick = () => spin(false);
+      omikujiBtn.onclick = () => spin(true);
+      omikujiBtn.hidden = !isOmikujiSeason();
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"></script>
+    <script src="../../assets/js/main.js"></script>
+  </body>
+</html>
